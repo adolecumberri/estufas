@@ -27,11 +27,11 @@ SELECT results_eq(
     'anon ve solo los productos publicados'
 );
 
--- 2. No ve usuarios.
-SELECT results_eq(
+-- 2. No puede leer usuarios (privilegio revocado a anon en 0031).
+SELECT throws_ok(
     'SELECT count(*)::int FROM usuarios',
-    ARRAY[0],
-    'anon no ve usuarios'
+    'permission denied for table usuarios',
+    'anon no puede leer usuarios'
 );
 
 -- 3. No ve pedidos.
@@ -49,11 +49,11 @@ SELECT results_eq(
     'la vista pública expone 1053 productos'
 );
 
--- 5. No puede insertar pedidos directamente (RLS lo rechaza).
+-- 5. No puede insertar pedidos directamente (privilegio revocado en 0031).
 SELECT throws_ok(
     $q$ INSERT INTO pedidos (cliente_id, creado_por)
          VALUES ('33333333-3333-4333-8333-333333333333', '33333333-3333-4333-8333-333333333333') $q$,
-    'new row violates row-level security policy for table "pedidos"',
+    'permission denied for table pedidos',
     'anon no puede insertar pedidos'
 );
 

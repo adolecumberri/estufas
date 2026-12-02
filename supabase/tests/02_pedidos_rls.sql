@@ -69,7 +69,7 @@ SELECT throws_ok(
             (SELECT pedido_id FROM tmp_pedido),
             'f1000000-0000-4000-8000-000000000002', 'TF-12', 'Estufa', 1,
             100, 0, 'ninguno', 0, 0, 100, 0, 100) $q$,
-    'new row violates row-level security policy for table "pedido_lineas"',
+    'permission denied for table pedido_lineas',
     'no se insertan líneas con DML directo'
 );
 
