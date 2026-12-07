@@ -1,4 +1,4 @@
-import { Flame } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
 import * as React from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 
@@ -13,7 +13,7 @@ type Props = {
 };
 
 // Fila de chips de categorías con desplazamiento horizontal (diseño Stitch):
-// el chip activo lleva acento primario + icono de llama y se deselecciona al
+// el chip activo lleva acento primario + icono neutro y se deselecciona al
 // tocarlo de nuevo. Los chips a mano se sustituyen por la primitiva Chip.
 export function ChipsCategorias({ categorias, seleccionada, onSeleccionar }: Props) {
   return (
@@ -35,7 +35,7 @@ export function ChipsCategorias({ categorias, seleccionada, onSeleccionar }: Pro
               key={c.id}
               etiqueta={c.nombre}
               activo={activa}
-              icono={activa ? Flame : undefined}
+              icono={activa ? Check : undefined}
               onPress={() => onSeleccionar(activa ? null : c.id)}
             />
           );

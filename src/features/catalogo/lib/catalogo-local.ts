@@ -44,7 +44,9 @@ CREATE TABLE IF NOT EXISTS marcas (
 );
 CREATE TABLE IF NOT EXISTS proveedores (
   id TEXT PRIMARY KEY NOT NULL,
-  nombre TEXT NOT NULL
+  nombre TEXT NOT NULL,
+  logo_url TEXT,
+  solo_catalogo INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS productos (
   producto_id TEXT PRIMARY KEY NOT NULL,
@@ -57,6 +59,9 @@ CREATE TABLE IF NOT EXISTS productos (
   marca_nombre TEXT,
   proveedor_id TEXT,
   proveedor_nombre TEXT,
+  proveedor_solo_catalogo INTEGER NOT NULL DEFAULT 0,
+  unidad_etiqueta TEXT NOT NULL DEFAULT 'ud',
+  cantidad_minima INTEGER NOT NULL DEFAULT 1,
   destacado INTEGER NOT NULL DEFAULT 0,
   etiqueta_energetica TEXT,
   imagen_url TEXT,
@@ -86,12 +91,22 @@ export function inicializarBd(): void {
     bd = openDatabaseSync(NOMBRE_BD);
     bd.execSync('PRAGMA journal_mode = WAL;');
     bd.execSync(SQL_ESQUEMA);
-    // Migración defensiva: BDs creadas con el esquema anterior no tienen la
-    // columna galeria. Si ya existe, ALTER lanza y se ignora.
-    try {
-      bd.execSync("ALTER TABLE productos ADD COLUMN galeria TEXT NOT NULL DEFAULT '[]';");
-    } catch {
-      // la columna ya existe
+    // Migración defensiva: BDs creadas con esquemas anteriores no tienen las
+    // columnas nuevas. Cada ALTER se ejecuta aparte y si ya existe se ignora.
+    const migraciones = [
+      "ALTER TABLE productos ADD COLUMN galeria TEXT NOT NULL DEFAULT '[]';",
+      "ALTER TABLE productos ADD COLUMN unidad_etiqueta TEXT NOT NULL DEFAULT 'ud';",
+      'ALTER TABLE productos ADD COLUMN cantidad_minima INTEGER NOT NULL DEFAULT 1;',
+      'ALTER TABLE productos ADD COLUMN proveedor_solo_catalogo INTEGER NOT NULL DEFAULT 0;',
+      'ALTER TABLE proveedores ADD COLUMN logo_url TEXT;',
+      'ALTER TABLE proveedores ADD COLUMN solo_catalogo INTEGER NOT NULL DEFAULT 0;',
+    ];
+    for (const sql of migraciones) {
+      try {
+        bd.execSync(sql);
+      } catch {
+        // la columna ya existe
+      }
     }
   } catch (error) {
     bd = null;
@@ -169,17 +184,21 @@ export function reemplazarSnapshot(snapshot: SnapshotCatalogo): void {
       db.runSync('INSERT INTO marcas (id, nombre) VALUES (?, ?)', [m.id, m.nombre]);
     }
     for (const p of snapshot.proveedores) {
-      db.runSync('INSERT INTO proveedores (id, nombre) VALUES (?, ?)', [p.id, p.nombre]);
+      db.runSync(
+        'INSERT INTO proveedores (id, nombre, logo_url, solo_catalogo) VALUES (?, ?, ?, ?)',
+        [p.id, p.nombre, p.logo_url ?? null, p.solo_catalogo ? 1 : 0]
+      );
     }
 
     const SQL_PRODUCTO = `INSERT INTO productos (
       producto_id, referencia, nombre, slug, descripcion, tipo, marca_id,
-      marca_nombre, proveedor_id, proveedor_nombre, destacado,
+      marca_nombre, proveedor_id, proveedor_nombre, proveedor_solo_catalogo,
+      unidad_etiqueta, cantidad_minima, destacado,
       etiqueta_energetica, imagen_url, plano_url, precio_base,
       precios_transporte, combustibles, combustibles_pipe, categorias,
       categorias_pipe, categorias_nombres, datos, galeria,
       busqueda_normalizado, activo
-    ) VALUES (${Array.from({ length: 25 }, () => '?').join(', ')})`;
+    ) VALUES (${Array.from({ length: 28 }, () => '?').join(', ')})`;
 
     for (const pr of snapshot.productos) {
       const nombresCategorias = pr.categorias
@@ -196,6 +215,9 @@ export function reemplazarSnapshot(snapshot: SnapshotCatalogo): void {
         pr.marca_id ? (nombreMarca.get(pr.marca_id) ?? null) : null,
         pr.proveedor_id,
         pr.proveedor_nombre,
+        pr.proveedor_solo_catalogo ? 1 : 0,
+        pr.unidad_etiqueta?.trim() || 'ud',
+        Math.max(1, pr.cantidad_minima ?? 1),
         pr.destacado ? 1 : 0,
         pr.etiqueta_energetica,
         pr.imagen_url,
@@ -264,6 +286,9 @@ export interface FilaProductoLocal {
   marca_nombre: string | null;
   proveedor_id: string | null;
   proveedor_nombre: string | null;
+  proveedor_solo_catalogo: number;
+  unidad_etiqueta: string;
+  cantidad_minima: number;
   destacado: number;
   etiqueta_energetica: string | null;
   imagen_url: string | null;
@@ -495,6 +520,9 @@ export function filaAProductoCatalogo(
     proveedor_id: fila.proveedor_id,
     proveedor_nombre: fila.proveedor_nombre,
     precios_transporte: preciosTransporte(fila) ?? null,
+    unidad_etiqueta: fila.unidad_etiqueta?.trim() || 'ud',
+    cantidad_minima: Math.max(1, fila.cantidad_minima || 1),
+    proveedor_solo_catalogo: Boolean(fila.proveedor_solo_catalogo),
   };
 }
 

@@ -19,7 +19,7 @@ import { useSolicitud } from '@/features/carrito/contexto';
 import { useClienteObjetivoNombre } from '@/features/carrito/use-cliente-objetivo';
 import { useAuth } from '@/features/auth/use-auth';
 import { useAccionesPedido, usePedido } from '@/features/pedidos/hooks/use-pedidos';
-import { formatEUR } from '@/shared/lib/format';
+import { formatEUR, formatUnidad } from '@/shared/lib/format';
 import { fuenteImagen } from '@/features/catalogo/lib/imagenes';
 import { useColoresIcono } from '@/shared/lib/theme';
 
@@ -184,62 +184,89 @@ export default function Solicitud() {
           />
         ) : (
           <View className="gap-3">
-            {lineas.map((l) => (
-              <ListCard key={l.producto_id} className="gap-3 p-3">
-                <View className="flex-row gap-3">
-                  <Image
-                    source={fuenteImagen(l.imagen_url) ?? undefined}
-                    className="h-14 w-14 rounded-md bg-muted"
-                    contentFit="cover"
-                  />
-                  <View className="flex-1 gap-1">
-                    <Text numberOfLines={2} className="text-sm font-medium">
-                      {l.nombre}
-                    </Text>
-                    <Text className="text-xs text-muted-foreground">{l.referencia}</Text>
-                    <View className="flex-row flex-wrap items-baseline gap-x-1.5">
-                      <Text className="text-sm font-semibold">{formatEUR(l.precio_final)}</Text>
-                      {l.descuento_pct > 0 && (
-                        <Text className="text-xs text-muted-foreground line-through">
-                          {formatEUR(l.precio_base)}
+            {lineas.map((l) => {
+              const unidad = formatUnidad(l.unidad_etiqueta);
+              const minimo = Math.max(1, l.cantidad_minima ?? 1);
+              return (
+                <ListCard key={l.producto_id} className="gap-3 p-3">
+                  <View className="flex-row gap-3">
+                    <Image
+                      source={fuenteImagen(l.imagen_url) ?? undefined}
+                      className="h-14 w-14 rounded-md bg-muted"
+                      contentFit="cover"
+                    />
+                    <View className="flex-1 gap-1">
+                      <Text numberOfLines={2} className="text-sm font-medium">
+                        {l.nombre}
+                      </Text>
+                      <Text className="text-xs text-muted-foreground">{l.referencia}</Text>
+                      <View className="flex-row flex-wrap items-baseline gap-x-1.5">
+                        <Text className="text-sm font-semibold">
+                          {formatEUR(l.precio_final)}
+                          {unidad !== 'ud' ? ` / ${unidad}` : ''}
+                        </Text>
+                        {l.descuento_pct > 0 && (
+                          <Text className="text-xs text-muted-foreground line-through">
+                            {formatEUR(l.precio_base)}
+                          </Text>
+                        )}
+                      </View>
+                      {minimo > 1 && (
+                        <Text className="text-xs text-muted-foreground">
+                          Mín. {minimo} {unidad}
                         </Text>
                       )}
-                    </View>
-                    {l.descuento_pct > 0 && (
-                      <Text className="text-xs text-muted-foreground">
-                        Incluye {l.descuento_pct.toLocaleString('es-ES')}% de descuento
-                      </Text>
-                    )}
-                    <View className="mt-1 flex-row items-center gap-3">
-                      <View className="flex-row items-center rounded-lg border border-border">
+                      {l.descuento_pct > 0 && (
+                        <Text className="text-xs text-muted-foreground">
+                          Incluye {l.descuento_pct.toLocaleString('es-ES')}% de descuento
+                        </Text>
+                      )}
+                      <View className="mt-1 flex-row items-center gap-2">
+                        <View className="flex-row items-center rounded-lg border border-border">
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              l.cantidad <= minimo
+                                ? `Eliminar ${l.nombre}`
+                                : `Reducir cantidad de ${l.nombre}`
+                            }
+                            onPress={() => cambiarCantidad(l.producto_id, -1)}
+                            className="p-1.5 active:bg-accent"
+                          >
+                            <Minus size={14} color={colores.primerPlano} />
+                          </Pressable>
+                          <Text className="min-w-8 px-1 text-center text-sm font-semibold">
+                            {l.cantidad}
+                          </Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Aumentar cantidad de ${l.nombre}`}
+                            onPress={() => cambiarCantidad(l.producto_id, 1)}
+                            className="p-1.5 active:bg-accent"
+                          >
+                            <Plus size={14} color={colores.primerPlano} />
+                          </Pressable>
+                        </View>
+                        {unidad !== 'ud' && (
+                          <Text className="text-xs text-muted-foreground">{unidad}</Text>
+                        )}
+                        <Text className="text-sm font-semibold">
+                          {formatEUR(l.precio_final * l.cantidad)}
+                        </Text>
                         <Pressable
-                          onPress={() => cambiarCantidad(l.producto_id, -1)}
-                          className="p-1.5 active:bg-accent"
+                          accessibilityRole="button"
+                          accessibilityLabel={`Quitar ${l.nombre}`}
+                          onPress={() => quitar(l.producto_id)}
+                          className="ml-auto p-1.5 active:bg-accent"
                         >
-                          <Minus size={14} color={colores.primerPlano} />
-                        </Pressable>
-                        <Text className="w-8 text-center text-sm font-semibold">{l.cantidad}</Text>
-                        <Pressable
-                          onPress={() => cambiarCantidad(l.producto_id, 1)}
-                          className="p-1.5 active:bg-accent"
-                        >
-                          <Plus size={14} color={colores.primerPlano} />
+                          <Trash2 size={16} color={colores.destructivo} />
                         </Pressable>
                       </View>
-                      <Text className="text-sm font-semibold">
-                        {formatEUR(l.precio_final * l.cantidad)}
-                      </Text>
-                      <Pressable
-                        onPress={() => quitar(l.producto_id)}
-                        className="ml-auto p-1.5 active:bg-accent"
-                      >
-                        <Trash2 size={16} color={colores.destructivo} />
-                      </Pressable>
                     </View>
                   </View>
-                </View>
-              </ListCard>
-            ))}
+                </ListCard>
+              );
+            })}
 
             <Separator />
 

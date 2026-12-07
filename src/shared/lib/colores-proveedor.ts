@@ -87,9 +87,9 @@ export function tripletProveedor(hex: string | null | undefined): string {
   return `${h} ${s}% ${l}%`;
 }
 
-// Texto legible sobre el color del proveedor (para --primary-foreground):
-// negro si el color es claro (luminancia relativa WCAG > 0.5), blanco si es
-// oscuro. Color ausente/inválido → blanco (el ámbar global es oscuro).
+// Texto legible sobre el color del proveedor (HEX para style={{ color }} e
+// iconos lucide): negro si el color es claro (luminancia relativa WCAG > 0.5),
+// blanco si es oscuro. Color ausente/inválido → blanco.
 export function textoSobreProveedor(hex: string | null | undefined): string {
   if (typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) {
     return '#ffffff';
@@ -100,4 +100,10 @@ export function textoSobreProveedor(hex: string | null | undefined): string {
   const lineal = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
   const luminancia = 0.2126 * lineal(r) + 0.7152 * lineal(g) + 0.0722 * lineal(b);
   return luminancia > 0.5 ? '#09090b' : '#ffffff';
+}
+
+// Triplete HSL 'h s% l%' (SIN la función hsl) para asignarlo a la variable CSS
+// `--primary-foreground` de NativeWind, que Tailwind envuelve en hsl(var(...)).
+export function tripletTextoSobreProveedor(hex: string | null | undefined): string {
+  return textoSobreProveedor(hex) === '#09090b' ? '240 10% 3.9%' : '0 0% 98%';
 }

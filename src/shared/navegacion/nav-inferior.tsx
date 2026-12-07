@@ -1,7 +1,7 @@
 import { router, type Href } from 'expo-router';
 import {
   FilePlus2,
-  Flame,
+  LayoutGrid,
   LogIn,
   ReceiptText,
   ShieldCheck,
@@ -16,8 +16,10 @@ import { Text } from '@/shared/ui/text';
 import { RUTAS } from '@/shared/constantes';
 import { useSolicitud } from '@/features/carrito/contexto';
 import { useAuth } from '@/features/auth/use-auth';
+import { useProveedorActivo } from '@/features/catalogo/proveedor-activo-contexto';
 import { usePermisos } from '@/shared/seguridad/use-permisos';
 import type { Cap } from '@/shared/seguridad/capacidades';
+import { temaProveedor } from '@/shared/lib/colores-proveedor';
 import { useColoresIcono } from '@/shared/lib/theme';
 import { cn } from '@/shared/lib/utils';
 
@@ -37,7 +39,7 @@ const PESTANAS: Pestana[] = [
   {
     id: 'catalogo',
     etiqueta: 'Catálogo',
-    icono: Flame,
+    icono: LayoutGrid,
     ruta: RUTAS.catalogo,
     caps: ['catalogo:ver_general', 'catalogo:ver_proveedores_propios'],
   },
@@ -74,16 +76,15 @@ const PESTANAS: Pestana[] = [
 // Sin sesión solo se ofrecen catálogo e inicio de sesión: añadir al pedido o
 // consultar pedidos requiere cuenta.
 const PESTANAS_ANONIMAS: Pestana[] = [
-  { id: 'catalogo', etiqueta: 'Catálogo', icono: Flame, ruta: RUTAS.catalogo },
+  { id: 'catalogo', etiqueta: 'Catálogo', icono: LayoutGrid, ruta: RUTAS.catalogo },
   { id: 'acceso', etiqueta: 'Iniciar sesión', icono: LogIn, ruta: RUTAS.login },
 ];
 
 // Barra de pestañas inferior compartida (diseño Stitch): fondo semántico,
-// acento ámbar en la pestaña activa y punto indicador en "Solicitud" cuando
-// el carrito tiene líneas. Cada pestaña exige su capacidad (anillo 3): el
-// resultado equivale al comportamiento anterior — admin con Catálogo +
-// Pedidos + Cartera + Gestión (pleno acceso operativo, decisión 10/11/2026),
-// clientes sin Cartera, comercial con todo (salvo Gestión).
+// acento primario en la pestaña activa y punto indicador en "Solicitud" cuando
+// el carrito tiene líneas. Respeta el modo escaparate (`solo_catalogo = TRUE`):
+// oculta Solicitud para un proveedor solo catálogo y oculta Pedidos cuando
+// TODOS los proveedores visibles son solo catálogo.
 export function NavInferior({
   activa,
 }: {
@@ -92,8 +93,13 @@ export function NavInferior({
   const insets = useSafeAreaInsets();
   const { lineas } = useSolicitud();
   const { session } = useAuth();
+  const { proveedores, activo } = useProveedorActivo();
   const { puede, esAdmin } = usePermisos();
   const colores = useColoresIcono();
+
+  const activoSoloCatalogo = Boolean(activo?.solo_catalogo);
+  const todosSoloCatalogo =
+    proveedores.length > 0 && proveedores.every((p) => Boolean(p.solo_catalogo));
 
   const pestanas = React.useMemo(() => {
     if (!session) return PESTANAS_ANONIMAS;
@@ -103,9 +109,18 @@ export function NavInferior({
       // SIEMPRE scoped desde /gestion/comerciales/[id] con ?comercial=<id>
       // (feedback 10/11). Su set por defecto: Catálogo + Gestión.
       if (esAdmin && (p.id === 'pedidos' || p.id === 'cartera')) return false;
+      // Modo escaparate: si el proveedor activo es solo catálogo, se oculta
+      // Solicitud; si TODOS los proveedores visibles son solo catálogo, también
+      // se oculta Pedidos (flujo comercial/admin sigue viendo Cartera/Gestión).
+      if (p.id === 'solicitud' && (activoSoloCatalogo || todosSoloCatalogo)) return false;
+      if (p.id === 'pedidos' && todosSoloCatalogo) return false;
       return true;
     });
-  }, [session, puede, esAdmin]);
+  }, [session, puede, esAdmin, activoSoloCatalogo, todosSoloCatalogo]);
+
+  // Escaparate puro (p. ej. cliente cuya única vista disponible es Catálogo):
+  // no mostrar una barra inferior con una sola pestaña redundante.
+  if (session && pestanas.length <= 1) return null;
 
   return (
     <View
@@ -123,7 +138,16 @@ export function NavInferior({
             }}
             className="relative flex-col items-center justify-center gap-0.5 py-1 active:opacity-70"
           >
-            <Icono size={24} color={esActiva ? colores.primario : colores.tenue} />
+            <Icono
+              size={24}
+              color={
+                esActiva
+                  ? activa === 'catalogo' && activo?.color
+                    ? temaProveedor(activo.color).base
+                    : colores.primario
+                  : colores.tenue
+              }
+            />
             {id === 'solicitud' && lineas.length > 0 && (
               <View className="absolute right-2 top-0 h-2 w-2 rounded-full bg-primary ring-2 ring-white" />
             )}

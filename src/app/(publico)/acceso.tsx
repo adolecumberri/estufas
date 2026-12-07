@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { Flame } from 'lucide-react-native';
+import { vars } from 'nativewind';
 import * as React from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
+import { MarcaApp } from '@/shared/componentes/marca-app';
 import { ScreenScroll } from '@/shared/componentes/screen';
 import { FormField } from '@/shared/ui';
 import { Button } from '@/shared/ui/button';
@@ -11,11 +12,16 @@ import { Input } from '@/shared/ui/input';
 import { Text } from '@/shared/ui/text';
 import { APP } from '@/shared/constantes';
 import { useAuth } from '@/features/auth/use-auth';
+import { useProveedorActivo } from '@/features/catalogo/proveedor-activo-contexto';
+import { tripletProveedor, tripletTextoSobreProveedor } from '@/shared/lib/colores-proveedor';
 import { useColoresIcono } from '@/shared/lib/theme';
 
 export default function Acceso() {
   const { iniciarSesion, perfil } = useAuth();
+  const { proveedores } = useProveedorActivo();
   const colores = useColoresIcono();
+  const proveedorUnico = proveedores.length === 1 ? proveedores[0] : null;
+  const nombreMarca = proveedorUnico?.nombre ?? APP.nombre;
 
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -46,19 +52,24 @@ export default function Acceso() {
   };
 
   return (
-    <ScreenScroll contentClassName="flex-1 justify-center">
+    <ScreenScroll
+      contentClassName="flex-1 justify-center"
+      style={vars({
+        '--primary': tripletProveedor(proveedorUnico?.color ?? null),
+        '--primary-foreground': tripletTextoSobreProveedor(proveedorUnico?.color ?? null),
+      })}
+    >
       <Card className="w-full max-w-sm self-center">
         <CardHeader className="gap-4">
-          <View className="flex-row items-center gap-2.5">
-            <View className="h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-              <Flame size={18} color={colores.primario} />
-            </View>
-            <Text className="text-xl font-bold">{APP.nombre}</Text>
-          </View>
+          <MarcaApp
+            proveedor={proveedorUnico}
+            esUnicoProveedor={Boolean(proveedorUnico)}
+            tamanoTexto="xl"
+          />
           <View className="gap-1.5">
             <CardTitle className="text-2xl font-bold">Inicia sesión</CardTitle>
             <Text className="text-sm text-muted-foreground">
-              Accede a tu área de {APP.nombre} para consultar tus condiciones y pedidos.
+              Accede a tu área de {nombreMarca} para consultar tus tarifas y solicitudes.
             </Text>
           </View>
         </CardHeader>

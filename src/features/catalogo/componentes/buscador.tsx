@@ -25,7 +25,7 @@ export function Buscador({
         value={valor}
         onChangeText={onChange}
         placeholder="Buscar por nombre o referencia"
-        placeholderTextColor="hsl(240 3.8% 46.1%)"
+        placeholderTextColor={colores.tenue}
         className="rounded-lg border-border py-2.5 pl-10 pr-4 text-sm text-foreground web:outline-none web:focus:border-primary web:focus:ring-2 web:focus:ring-primary"
       />
     </View>

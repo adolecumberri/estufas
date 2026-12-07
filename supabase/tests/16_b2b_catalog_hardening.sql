@@ -1,14 +1,32 @@
 -- ============================================================================
--- Test 16: hardening B2B de la migración 0031
+-- Test 16: hardening B2B de las migraciones 0031, 0032 y 0033
 --   - columnas nuevas (catálogo genérico + logo)
 --   - trigger: una línea no puede ser de un proveedor distinto al del pedido
---   - trigger: misma proveedor -> se acepta
+--   - trigger: mismo proveedor -> se acepta
 --   - privilegios: authenticated no puede escribir pedidos/pedido_lineas
 --   - fn_proveedor_admite_pedidos respeta solo_catalogo
+--   - crear_pedido rechaza proveedor solo_catalogo y respeta cantidad_minima
+--   - editar_pedido respeta cantidad_minima
+--   - RPCs de catálogo y proveedores exponen logo_url, solo_catalogo,
+--     unidad_etiqueta y cantidad_minima
 -- ============================================================================
 BEGIN;
 
-SELECT plan(11);
+SELECT plan(18);
+
+CREATE SCHEMA IF NOT EXISTS tests;
+
+CREATE OR REPLACE FUNCTION tests.authenticate_as(p_sub UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', p_sub::text)::text, TRUE);
+END;
+$$;
+
+GRANT USAGE ON SCHEMA tests TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION tests.authenticate_as(UUID) TO anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 1. Columnas nuevas
@@ -96,6 +114,105 @@ SELECT ok(NOT fn_proveedor_admite_pedidos('91000000-0000-4000-8000-000000000004'
 
 SELECT ok(fn_proveedor_admite_pedidos('91000000-0000-4000-8000-000000000005'),
     'un proveedor normal sí admite pedidos');
+
+-- ---------------------------------------------------------------------------
+-- 7. crear_pedido rechaza proveedor solo_catalogo (Eider sigue en TRUE)
+-- ---------------------------------------------------------------------------
+SET LOCAL ROLE authenticated;
+SELECT tests.authenticate_as('33333333-3333-4333-8333-333333333333');
+
+SELECT throws_like(
+    $q$ SELECT * FROM crear_pedido(
+            NULL,
+            '[{"producto_id":"f1000000-0000-4000-8000-000000000002","cantidad":1}]'::jsonb,
+            NULL
+        ) $q$,
+    '%solo de catálogo%',
+    'crear_pedido rechaza pedidos de proveedor solo_catalogo'
+);
+
+-- ---------------------------------------------------------------------------
+-- 8. crear_pedido y editar_pedido validan productos.cantidad_minima
+-- ---------------------------------------------------------------------------
+RESET ROLE;
+UPDATE proveedores SET solo_catalogo = FALSE
+WHERE id = '91000000-0000-4000-8000-000000000004';
+
+UPDATE productos SET cantidad_minima = 5, unidad_etiqueta = 'saco'
+WHERE id = 'f1000000-0000-4000-8000-000000000002';
+
+SET LOCAL ROLE authenticated;
+SELECT tests.authenticate_as('33333333-3333-4333-8333-333333333333');
+
+SELECT throws_like(
+    $q$ SELECT * FROM crear_pedido(
+            NULL,
+            '[{"producto_id":"f1000000-0000-4000-8000-000000000002","cantidad":3}]'::jsonb,
+            NULL
+        ) $q$,
+    '%cantidad mínima%5 saco%',
+    'crear_pedido rechaza cantidad inferior a cantidad_minima'
+);
+
+CREATE TEMP TABLE tmp_pedido_min AS
+SELECT * FROM crear_pedido(
+    NULL,
+    '[{"producto_id":"f1000000-0000-4000-8000-000000000002","cantidad":5}]'::jsonb,
+    'cumple mínimo'
+);
+
+SELECT ok(
+    EXISTS (SELECT 1 FROM tmp_pedido_min),
+    'crear_pedido acepta cantidad igual o superior a cantidad_minima'
+);
+
+SELECT throws_like(
+    $q$ SELECT editar_pedido(
+            (SELECT pedido_id FROM tmp_pedido_min),
+            '[{"producto_id":"f1000000-0000-4000-8000-000000000002","cantidad":2}]'::jsonb
+        ) $q$,
+    '%cantidad mínima%5 saco%',
+    'editar_pedido rechaza bajar la cantidad por debajo de cantidad_minima'
+);
+
+-- ---------------------------------------------------------------------------
+-- 9. RPCs de catálogo y proveedores exponen logo_url, solo_catalogo,
+--    unidad_etiqueta y cantidad_minima (0033)
+-- ---------------------------------------------------------------------------
+RESET ROLE;
+UPDATE proveedores
+SET logo_url = 'https://ejemplo.test/logo-eider.png', solo_catalogo = TRUE
+WHERE id = '91000000-0000-4000-8000-000000000004';
+
+SET LOCAL ROLE authenticated;
+SELECT tests.authenticate_as('33333333-3333-4333-8333-333333333333');
+
+SELECT results_eq(
+    $q$ SELECT logo_url, solo_catalogo
+        FROM fn_proveedores_visibles()
+        WHERE id = '91000000-0000-4000-8000-000000000004' $q$,
+    $$ VALUES ('https://ejemplo.test/logo-eider.png'::text, TRUE) $$,
+    'fn_proveedores_visibles expone logo_url y solo_catalogo'
+);
+
+SELECT ok(
+    (SELECT EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(fn_catalogo_snapshot() -> 'productos') p
+        WHERE p ->> 'producto_id' = 'f1000000-0000-4000-8000-000000000002'
+          AND p ->> 'unidad_etiqueta' = 'saco'
+          AND (p ->> 'cantidad_minima')::int = 5
+          AND (p ->> 'proveedor_solo_catalogo')::boolean = TRUE
+    )),
+    'fn_catalogo_snapshot incluye unidad_etiqueta, cantidad_minima y proveedor_solo_catalogo'
+);
+
+SELECT results_eq(
+    $q$ SELECT unidad_etiqueta, cantidad_minima, proveedor_solo_catalogo
+        FROM fn_producto_detalle('f1000000-0000-4000-8000-000000000002') $q$,
+    $$ VALUES ('saco'::text, 5, TRUE) $$,
+    'fn_producto_detalle expone unidad_etiqueta, cantidad_minima y proveedor_solo_catalogo'
+);
 
 SELECT * FROM finish();
 ROLLBACK;

@@ -33,8 +33,8 @@ import { useAuth } from '@/features/auth/use-auth';
 import { useCatalogo } from '@/features/catalogo/hooks/use-catalogo';
 import {
   temaProveedor,
-  textoSobreProveedor,
   tripletProveedor,
+  tripletTextoSobreProveedor,
 } from '@/shared/lib/colores-proveedor';
 import { supabase } from '@/shared/lib/supabase';
 import type { Proveedor } from '@/shared/lib/types';
@@ -54,11 +54,15 @@ export default function CatalogoScreen({
   proveedorIdOverride?: string | null;
 } = {}) {
   const insets = useSafeAreaInsets();
-  const { session } = useAuth();
+  const { session, perfil } = useAuth();
   const { clienteObjetivoId, aviso, limpiarAviso, anadir } = useSolicitud();
   // Filtro por proveedor: la ruta dedicada fija uno (prop); si no, el
   // proveedor activo del contexto (un solo proveedor a la vez).
-  const { activo: proveedorActivo } = useProveedorActivo();
+  const {
+    proveedores: proveedoresContexto,
+    activo: proveedorActivo,
+    cargando: cargandoProveedores,
+  } = useProveedorActivo();
   // Catálogo acotado a un comercial (ruta /catalogo?comercial=<id> desde la
   // vista previa del admin): se listan SOLO los proveedores de ese comercial
   // (comercial_proveedor; el admin puede leerlo por RLS), no los del usuario.
@@ -73,7 +77,9 @@ export default function CatalogoScreen({
     void (async () => {
       const { data } = await supabase
         .from('comercial_proveedor')
-        .select('proveedor_id, proveedor:proveedores(id, nombre, icono, color)')
+        .select(
+          'proveedor_id, proveedor:proveedores(id, nombre, icono, color, logo_url, solo_catalogo)'
+        )
         .eq('comercial_id', comercialParam)
         .eq('habilitado', true);
       if (cancelado) return;
@@ -122,6 +128,19 @@ export default function CatalogoScreen({
   // devuelve error/lista vacía (o no hay color), temaProveedor usa el
   // primario global como fallback.
   const { proveedores: proveedoresAdmin } = useProveedores();
+  const proveedorOverride = proveedorIdOverride
+    ? (proveedoresAdmin.find((pr) => pr.id === proveedorIdOverride) ?? null)
+    : null;
+  const proveedorActual = proveedorOverride ?? proveedorTintado;
+  const esSoloCatalogo = Boolean(proveedorActual?.solo_catalogo);
+  const esUnicoProveedor =
+    Boolean(proveedorIdOverride) ||
+    (comercialParam
+      ? proveedoresComercial !== null && proveedoresComercial.length === 1
+      : !cargandoProveedores && proveedoresContexto.length === 1);
+  const todosSoloCatalogo =
+    proveedoresContexto.length > 0 && proveedoresContexto.every((p) => Boolean(p.solo_catalogo));
+  const muestraNavInferior = Boolean(session) && !(todosSoloCatalogo && perfil?.rol === 'cliente');
   const proveedorIdActivo = cat.productos[0]?.proveedor_id ?? null;
   const colorProveedorActivo = proveedorIdActivo
     ? (proveedoresAdmin.find((pr) => pr.id === proveedorIdActivo)?.color ?? null)
@@ -151,6 +170,14 @@ export default function CatalogoScreen({
   const filtrosVisibles = React.useRef(true);
   const ultimoOffsetY = React.useRef(0);
   const [alturaFiltros, setAlturaFiltros] = React.useState<number | null>(null);
+
+  // Al cambiar entre modo multi-proveedor (con banner) y 1-proveedor (sin banner)
+  // se recalcula la altura animable del bloque superior.
+  React.useEffect(() => {
+    setAlturaFiltros(null);
+    filtrosVisibles.current = true;
+    animFiltros.setValue(1);
+  }, [esUnicoProveedor, animFiltros]);
 
   const animarFiltros = (visible: boolean) => {
     if (filtrosVisibles.current === visible) return;
@@ -187,15 +214,19 @@ export default function CatalogoScreen({
     <Screen
       className="flex-1"
       style={vars({
-        '--primary': tripletProveedor(proveedorTintado?.color ?? null),
-        '--primary-foreground': textoSobreProveedor(proveedorTintado?.color ?? null),
+        '--primary': tripletProveedor(proveedorActual?.color ?? null),
+        '--primary-foreground': tripletTextoSobreProveedor(proveedorActual?.color ?? null),
       })}
     >
       {/* Cabecera */}
-      <EncabezadoCatalogo onAbrirMenu={() => setMenuAbierto(true)} />
+      <EncabezadoCatalogo
+        onAbrirMenu={() => setMenuAbierto(true)}
+        proveedor={proveedorActual}
+        esUnicoProveedor={esUnicoProveedor}
+      />
 
-      {/* Banner decorativo + buscador: se ocultan al bajar y reaparecen al
-          subir (altura animada; se mide una sola vez en el primer layout). */}
+      {/* Banner decorativo (oculto en modo 1-proveedor) + buscador: se ocultan
+          al bajar y reaparecen al subir (altura animada). */}
       <Animated.View
         onLayout={(e) => {
           if (alturaFiltros === null) setAlturaFiltros(e.nativeEvent.layout.height);
@@ -209,7 +240,9 @@ export default function CatalogoScreen({
           overflow: 'hidden',
         }}
       >
-        <Image source={banner} className="h-[60px] w-full" contentFit="cover" transition={200} />
+        {!esUnicoProveedor && (
+          <Image source={banner} className="h-[60px] w-full" contentFit="cover" transition={200} />
+        )}
 
         {/* Buscador */}
         <View className="mt-2 px-4 pb-2">
@@ -248,7 +281,7 @@ export default function CatalogoScreen({
 
       {/* Aviso global del carrito (p. ej. no mezclar proveedores): el mismo
           aviso que muestra /solicitud, para que el rechazo se vea al añadir. */}
-      {aviso && (
+      {!esSoloCatalogo && aviso && (
         <View className="mx-4 mb-2 flex-row items-start gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3">
           <Text className="flex-1 text-sm">{aviso}</Text>
           <IconButton
@@ -262,7 +295,7 @@ export default function CatalogoScreen({
 
       {/* Cabecera de resultados */}
       <View className="flex-row items-center justify-between px-4 pb-2 pt-1">
-        <Text className="text-sm font-semibold tracking-tight">Modelos disponibles</Text>
+        <Text className="text-sm font-semibold tracking-tight">Productos disponibles</Text>
         <Text className="text-xs text-muted-foreground">{cat.productos.length} artículos</Text>
       </View>
 
@@ -281,10 +314,10 @@ export default function CatalogoScreen({
           columnWrapperStyle={{ gap: 12, paddingHorizontal: 16 }}
           // Margen inferior: la tab bar (NavInferior) mide 64 + insets.bottom y
           // el catálogo vive en el grupo (publico) SIN shell → el padding se
-          // aplica aquí (64 + 32 de respiro con sesión; 32 sin ella).
+          // aplica aquí (64 + 32 con barra inferior visible; 32 sin ella).
           contentContainerStyle={{
             gap: 12,
-            paddingBottom: (session ? 64 + 32 : 32) + insets.bottom,
+            paddingBottom: (muestraNavInferior ? 64 + 32 : 32) + insets.bottom,
           }}
           // Rendimiento con el catálogo COMPLETO (Fansa: 1.364 filas): la
           // rejilla solo materializa la ventana visible. Sin getItemLayout
@@ -297,11 +330,17 @@ export default function CatalogoScreen({
           onScroll={manejarScroll}
           scrollEventThrottle={16}
           renderItem={({ item }) => (
-            <TarjetaProducto producto={item} origen={origen} onAnadir={anadir} />
+            <TarjetaProducto
+              producto={item}
+              origen={origen}
+              onAnadir={anadir}
+              soloCatalogo={esSoloCatalogo}
+              mostrarProveedor={!esUnicoProveedor}
+            />
           )}
           ListEmptyComponent={
             cat.cargando ? (
-              <LoadingView texto="Cargando modelos…" />
+              <LoadingView texto="Cargando catálogo…" />
             ) : cat.error ? (
               <ErrorView mensaje={cat.error} />
             ) : (

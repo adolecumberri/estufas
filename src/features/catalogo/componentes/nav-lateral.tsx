@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Boxes, Flame, Flower, LogIn, LogOut, X } from 'lucide-react-native';
+import { Boxes, Flame, Flower, LogIn, LogOut, Store, X } from 'lucide-react-native';
 import { vars } from 'nativewind';
 import * as React from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
@@ -9,7 +9,8 @@ import { Button } from '@/shared/ui/button';
 import { Text } from '@/shared/ui/text';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { APP, COMBUSTIBLES, RUTAS } from '@/shared/constantes';
+import { MarcaApp } from '@/shared/componentes/marca-app';
+import { COMBUSTIBLES, RUTAS } from '@/shared/constantes';
 import { useAuth } from '@/features/auth/use-auth';
 import { usePermisos } from '@/shared/seguridad/use-permisos';
 import { useProveedorActivo } from '@/features/catalogo/proveedor-activo-contexto';
@@ -19,13 +20,14 @@ import {
   textoSobreProveedor,
   temaProveedor,
   tripletProveedor,
+  tripletTextoSobreProveedor,
 } from '@/shared/lib/colores-proveedor';
 import { supabase } from '@/shared/lib/supabase';
 import { useColoresIcono } from '@/shared/lib/theme';
 import { cn } from '@/shared/lib/utils';
 
-// Icono lucide según el campo `icono` del proveedor (seed: 'flame'/'flower').
-// Cualquier valor no reconocido cae en Flame.
+// Icono lucide según el campo `icono` del proveedor.
+// Cualquier valor no reconocido cae en el icono neutro Store.
 function IconoProveedor({
   icono,
   size,
@@ -35,7 +37,8 @@ function IconoProveedor({
   size: number;
   color: string;
 }) {
-  const Icono = icono === 'flower' ? Flower : icono === 'boxes' ? Boxes : Flame;
+  const Icono =
+    icono === 'flame' ? Flame : icono === 'flower' ? Flower : icono === 'boxes' ? Boxes : Store;
   return <Icono size={size} color={color} />;
 }
 
@@ -104,6 +107,9 @@ export function NavLateral({
   const proveedorTintado = proveedores
     ? (proveedores.find((p) => p.id === activoChips) ?? null)
     : proveedorActivo;
+  const esUnicoProveedor = proveedoresChips.length === 1;
+  const todosSoloCatalogo =
+    proveedoresChips.length > 0 && proveedoresChips.every((p) => Boolean(p.solo_catalogo));
 
   const pulsarProveedor = (id: string) => {
     if (onSeleccionar) {
@@ -161,18 +167,18 @@ export function NavLateral({
               // primario por defecto, no con el color del proveedor activo.
               vars({
                 '--primary': tripletProveedor(proveedorTintado?.color ?? null),
-                '--primary-foreground': textoSobreProveedor(proveedorTintado?.color ?? null),
+                '--primary-foreground': tripletTextoSobreProveedor(proveedorTintado?.color ?? null),
               }),
             ]}
           >
             {/* Cabecera del panel */}
             <View className="flex-row items-center justify-between px-4 pb-2">
-              <View className="flex-row items-center gap-2">
-                <View className="h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-                  <Flame size={20} color={colores.primario} />
-                </View>
-                <Text className="text-lg font-bold">{APP.nombre}</Text>
-              </View>
+              <MarcaApp
+                proveedor={proveedorTintado}
+                esUnicoProveedor={esUnicoProveedor}
+                tamanoTexto="lg"
+                className="flex-1 pr-2"
+              />
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Cerrar menú de navegación"
@@ -365,16 +371,20 @@ export function NavLateral({
             <View className="border-t border-border p-3">
               {session ? (
                 <View className="gap-2">
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onPress={() => {
-                      router.push(destinoCuenta());
-                      onCerrar();
-                    }}
-                  >
-                    <Text>Mi cuenta</Text>
-                  </Button>
+                  {(!todosSoloCatalogo ||
+                    puede('admin:acceder') ||
+                    puede('cartera:ver_clientes')) && (
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onPress={() => {
+                        router.push(destinoCuenta());
+                        onCerrar();
+                      }}
+                    >
+                      <Text>Mi cuenta</Text>
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     className="w-full"

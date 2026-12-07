@@ -36,7 +36,7 @@ import { useCatalogo } from '@/features/catalogo/hooks/use-catalogo';
 import { useAccionesPedido, usePedido } from '@/features/pedidos/hooks/use-pedidos';
 import { obtenerProducto } from '@/features/catalogo/lib/catalogo-local';
 import { usePermisos } from '@/shared/seguridad/use-permisos';
-import { formatEUR, formatFecha, formatFechaHora } from '@/shared/lib/format';
+import { formatEUR, formatFecha, formatFechaHora, formatUnidad } from '@/shared/lib/format';
 import { fuenteImagen } from '@/features/catalogo/lib/imagenes';
 import { useColoresIcono } from '@/shared/lib/theme';
 
@@ -55,12 +55,7 @@ export default function PedidoDetalle() {
 
   // Confirmación previa a cualquier cambio de estado (feedback 10/11/2026):
   // la acción real se ejecuta solo al confirmar el diálogo.
-  type AccionDetalle =
-    | 'cancelar_cliente'
-    | 'confirmar'
-    | 'preparacion'
-    | 'completado'
-    | 'cancelar';
+  type AccionDetalle = 'cancelar_cliente' | 'confirmar' | 'preparacion' | 'completado' | 'cancelar';
   const [dialogo, setDialogo] = React.useState<AccionDetalle | null>(null);
 
   // Acciones por capacidad (decisión 10/11/2026): el comercial y el admin
@@ -105,7 +100,12 @@ export default function PedidoDetalle() {
   const fichasLinea = React.useMemo(() => {
     const mapa = new Map<
       string,
-      { imagen_url: string | null; tipo: string | null; marca: string | null }
+      {
+        imagen_url: string | null;
+        tipo: string | null;
+        marca: string | null;
+        unidad_etiqueta: string;
+      }
     >();
     if (!detalle) return mapa;
     for (const l of detalle.lineas) {
@@ -117,6 +117,7 @@ export default function PedidoDetalle() {
             imagen_url: fila.imagen_url,
             tipo: fila.tipo,
             marca: fila.marca_nombre,
+            unidad_etiqueta: formatUnidad(fila.unidad_etiqueta),
           });
           continue;
         }
@@ -127,8 +128,13 @@ export default function PedidoDetalle() {
       mapa.set(
         l.producto_id,
         p
-          ? { imagen_url: p.imagen_url, tipo: p.tipo, marca: p.marca }
-          : { imagen_url: null, tipo: null, marca: null }
+          ? {
+              imagen_url: p.imagen_url,
+              tipo: p.tipo,
+              marca: p.marca,
+              unidad_etiqueta: formatUnidad(p.unidad_etiqueta),
+            }
+          : { imagen_url: null, tipo: null, marca: null, unidad_etiqueta: 'ud' }
       );
     }
     return mapa;
@@ -176,7 +182,7 @@ export default function PedidoDetalle() {
   const datosDialogo =
     dialogo === null
       ? null
-      : ({
+      : {
           cancelar_cliente: {
             titulo: 'Cancelar solicitud',
             mensaje: `¿Cancelar tu solicitud nº ${pedido.numero_pedido}? No podrás recuperarla.`,
@@ -217,7 +223,7 @@ export default function PedidoDetalle() {
             fn: () => cancelar(pedido.id, 'Cancelado por comercial'),
             ok: 'Pedido cancelado',
           },
-        })[dialogo];
+        }[dialogo];
 
   // El embed `pedido.proveedor` lo añade el worker backend (types.ts +
   // use-pedidos.ts). Cast seguro mientras el campo no esté en el tipo Pedido;
@@ -248,6 +254,7 @@ export default function PedidoDetalle() {
       >
         {lineas.map((l) => {
           const ficha = fichasLinea.get(l.producto_id);
+          const unidad = formatUnidad(ficha?.unidad_etiqueta);
           return (
             <View
               key={l.id}
@@ -263,7 +270,9 @@ export default function PedidoDetalle() {
                 <Text numberOfLines={1} className="flex-1 text-xs font-semibold">
                   {l.nombre_producto}
                 </Text>
-                <Text className="text-xs font-bold text-primary">{l.cantidad}×</Text>
+                <Text className="text-xs font-bold text-primary">
+                  {unidad === 'ud' ? `${l.cantidad}×` : `${l.cantidad} ${unidad}`}
+                </Text>
               </View>
             </View>
           );
@@ -377,13 +386,14 @@ export default function PedidoDetalle() {
         <CardContent className="gap-3 px-3">
           {lineas.map((l) => {
             const ficha = fichasLinea.get(l.producto_id);
+            const unidad = formatUnidad(ficha?.unidad_etiqueta);
             const infoLinea = [ficha?.marca, ficha?.tipo].filter(Boolean).join(' · ');
             return (
               <View key={l.id} className="gap-1.5 rounded-lg bg-muted p-3">
                 <View className="flex-row items-start justify-between gap-2">
                   <View className="flex-1 flex-row items-center gap-1.5">
                     <Text className="rounded bg-accent px-1.5 py-0.5 text-xs font-medium">
-                      {l.cantidad}×
+                      {unidad === 'ud' ? `${l.cantidad}×` : `${l.cantidad} ${unidad}`}
                     </Text>
                     <Text className="flex-1 text-sm font-medium">{l.nombre_producto}</Text>
                   </View>
@@ -397,10 +407,10 @@ export default function PedidoDetalle() {
                   {l.descuento_porcentaje > 0 ? (
                     <>
                       <Text className="text-xs text-muted-foreground line-through">
-                        {formatEUR(l.precio_unitario)}/ud
+                        {formatEUR(l.precio_unitario)}/{unidad}
                       </Text>
                       <Text className="text-xs font-semibold">
-                        {formatEUR(l.total_linea / l.cantidad)}/ud
+                        {formatEUR(l.total_linea / l.cantidad)}/{unidad}
                       </Text>
                       <Badge variant="outline" className="border-primary/40 bg-primary/10">
                         <Text className="text-primary">
@@ -411,7 +421,7 @@ export default function PedidoDetalle() {
                     </>
                   ) : (
                     <Text className="text-xs text-muted-foreground">
-                      {formatEUR(l.precio_unitario)}/ud
+                      {formatEUR(l.precio_unitario)}/{unidad}
                     </Text>
                   )}
                 </View>
@@ -589,9 +599,7 @@ export default function PedidoDetalle() {
                     etiqueta="Por"
                     valor={`${h.actor_nombre}${
                       h.actor_rol
-                        ? ` (${
-                            ROLES[h.actor_rol as keyof typeof ROLES]?.etiqueta ?? h.actor_rol
-                          })`
+                        ? ` (${ROLES[h.actor_rol as keyof typeof ROLES]?.etiqueta ?? h.actor_rol})`
                         : ''
                     }`}
                   />

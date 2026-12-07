@@ -301,15 +301,31 @@ export function SolicitudProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       limpiarAviso();
+      const minimo = Math.max(1, linea.cantidad_minima ?? 1);
+      const unidad = linea.unidad_etiqueta?.trim() || 'ud';
+      const cantidadInicial = Math.min(999, Math.max(minimo, linea.cantidad));
       setLineas((actuales) => {
         const existente = actuales.find((l) => l.producto_id === linea.producto_id);
         return existente
           ? actuales.map((l) =>
               l.producto_id === linea.producto_id
-                ? { ...l, cantidad: Math.min(l.cantidad + linea.cantidad, 999) }
+                ? {
+                    ...l,
+                    unidad_etiqueta: unidad,
+                    cantidad_minima: minimo,
+                    cantidad: Math.min(999, Math.max(minimo, l.cantidad + linea.cantidad)),
+                  }
                 : l
             )
-          : [...actuales, linea];
+          : [
+              ...actuales,
+              {
+                ...linea,
+                unidad_etiqueta: unidad,
+                cantidad_minima: minimo,
+                cantidad: cantidadInicial,
+              },
+            ];
       });
     },
     [clienteObjetivoId, lineas, mostrarAviso, limpiarAviso, perfil?.rol]
@@ -322,11 +338,16 @@ export function SolicitudProvider({ children }: { children: React.ReactNode }) {
   const cambiarCantidad = React.useCallback((productoId: string, delta: number) => {
     setLineas((actuales) =>
       actuales
-        .map((l) =>
-          l.producto_id === productoId
-            ? { ...l, cantidad: Math.min(999, Math.max(0, l.cantidad + delta)) }
-            : l
-        )
+        .map((l) => {
+          if (l.producto_id !== productoId) return l;
+          const minimo = Math.max(1, l.cantidad_minima ?? 1);
+          const siguiente = l.cantidad + delta;
+          // Al bajar por debajo del mínimo (p. ej. pulsar "−" estando en
+          // cantidad_minima) asumimos 0 y eliminamos la línea del carrito.
+          const cantidad =
+            delta < 0 && siguiente < minimo ? 0 : Math.min(999, Math.max(minimo, siguiente));
+          return { ...l, cantidad };
+        })
         .filter((l) => l.cantidad > 0)
     );
   }, []);

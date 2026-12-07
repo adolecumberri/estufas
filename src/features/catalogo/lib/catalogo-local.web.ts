@@ -39,6 +39,9 @@ export interface FilaProductoLocal {
   marca_nombre: string | null;
   proveedor_id: string | null;
   proveedor_nombre: string | null;
+  proveedor_solo_catalogo: number;
+  unidad_etiqueta: string;
+  cantidad_minima: number;
   destacado: number;
   etiqueta_energetica: string | null;
   imagen_url: string | null;

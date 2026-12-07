@@ -50,3 +50,8 @@ export function formatFechaHora(iso: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return '—';
   return formatterFechaHora.format(d);
 }
+
+export function formatUnidad(unidad: string | null | undefined): string {
+  const limpia = unidad?.trim();
+  return limpia && limpia.length > 0 ? limpia : 'ud';
+}

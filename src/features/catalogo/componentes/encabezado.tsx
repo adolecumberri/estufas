@@ -1,40 +1,52 @@
 import { router } from 'expo-router';
-import { Flame, LogIn, Menu, ShoppingCart } from 'lucide-react-native';
+import { LogIn, Menu, ShoppingCart } from 'lucide-react-native';
 import * as React from 'react';
 import { Pressable, View } from 'react-native';
 
 import { IconButton } from '@/shared/ui/icon-button';
 import { Text } from '@/shared/ui/text';
-import { APP, RUTAS } from '@/shared/constantes';
+import { RUTAS } from '@/shared/constantes';
 import { AccionCuenta } from '@/shared/componentes/accion-cuenta';
+import { MarcaApp } from '@/shared/componentes/marca-app';
 import { useSolicitud } from '@/features/carrito/contexto';
 import { useClienteObjetivoNombre } from '@/features/carrito/use-cliente-objetivo';
 import { useAuth } from '@/features/auth/use-auth';
+import { useProveedorActivo } from '@/features/catalogo/proveedor-activo-contexto';
 import { useColoresIcono } from '@/shared/lib/theme';
+import type { Proveedor } from '@/shared/lib/types';
 
-// Cabecera fija del catálogo (diseño Stitch): marca + acceso al carrito y a
-// la cuenta. Con `onAbrirMenu` se muestra el botón que abre la navegación
-// lateral.
-//
-// La burbuja de cuenta del usuario logeado está SIEMPRE visible (incluido el
-// admin): misma componente y hoja que el resto de la app (AccionCuenta, con
-// info + "Mi cuenta" + "Cerrar sesión"). Sin sesión se muestra el icono de
-// Iniciar sesión. (Feedback 2026-11-10 punto 3: la burbuja vive en el top
-// navbar por defecto; el "Mi cuenta" del drawer puede quedarse.)
-export function EncabezadoCatalogo({ onAbrirMenu }: { onAbrirMenu?: () => void }) {
+// Cabecera fija del catálogo (diseño Stitch): identidad del proveedor (en modo
+// 1-proveedor o con `logo_url`) + acceso al carrito y a la cuenta. En modo
+// escaparate (`solo_catalogo = TRUE`) se ocultan carrito y pill de pedido para
+// ofrecer un escaparate limpio sin controles desactivados.
+export function EncabezadoCatalogo({
+  onAbrirMenu,
+  proveedor,
+  esUnicoProveedor,
+}: {
+  onAbrirMenu?: () => void;
+  proveedor?: Proveedor | null;
+  esUnicoProveedor?: boolean;
+}) {
   const { session, perfil } = useAuth();
   const { lineas, clienteObjetivoId } = useSolicitud();
+  const { proveedores, activo: proveedorActivo } = useProveedorActivo();
   const nombreClienteObjetivo = useClienteObjetivoNombre();
   const colores = useColoresIcono();
+
+  const proveedorMostrado = proveedor !== undefined ? proveedor : proveedorActivo;
+  const unico = esUnicoProveedor ?? proveedores.length === 1;
+  const esSoloCatalogo = Boolean(proveedorMostrado?.solo_catalogo);
 
   const totalLineas = lineas.reduce((acc, l) => acc + l.cantidad, 0);
 
   // El admin no ve el carrito: no tiene carrito:usar (decisión S0, 10/11/2026).
-  const mostrarCarrito = session && perfil?.rol !== 'admin';
+  // En modo escaparate (`solo_catalogo = TRUE`) se oculta completamente.
+  const mostrarCarrito = Boolean(session) && perfil?.rol !== 'admin' && !esSoloCatalogo;
 
   return (
     <View className="h-16 flex-row items-center justify-between border-b border-border bg-background px-4">
-      <View className="flex-row items-center gap-2">
+      <View className="flex-1 flex-row items-center gap-2 pr-2">
         {onAbrirMenu && (
           <IconButton
             icono={Menu}
@@ -43,22 +55,21 @@ export function EncabezadoCatalogo({ onAbrirMenu }: { onAbrirMenu?: () => void }
             onPress={onAbrirMenu}
           />
         )}
-        <View className="h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-          <Flame size={22} color={colores.primario} />
-        </View>
-        <Text className="text-xl font-bold tracking-tight">{APP.nombre}</Text>
+        <MarcaApp
+          proveedor={proveedorMostrado}
+          esUnicoProveedor={unico}
+          tamanoTexto="xl"
+          className="flex-1"
+        />
       </View>
 
       <View className="flex-row items-center gap-1.5">
-        {/* El carrito solo existe con sesión: sin login no se puede poblar
-            (los botones "Añadir" no se muestran) y no debe confundir. */}
+        {/* El carrito solo existe con sesión y en proveedores que admiten solicitudes. */}
         {mostrarCarrito && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
-              totalLineas > 0
-                ? `Ver carrito de compras, ${totalLineas} artículos`
-                : 'Ver carrito de compras'
+              totalLineas > 0 ? `Ver solicitud, ${totalLineas} artículos` : 'Ver solicitud'
             }
             onPress={() => router.push('/solicitud')}
             className="relative rounded-lg p-2 active:bg-muted"
@@ -74,7 +85,7 @@ export function EncabezadoCatalogo({ onAbrirMenu }: { onAbrirMenu?: () => void }
           </Pressable>
         )}
 
-        {clienteObjetivoId && (
+        {!esSoloCatalogo && clienteObjetivoId && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Pedido para ${nombreClienteObjetivo ?? 'un cliente'}. Ver solicitud`}

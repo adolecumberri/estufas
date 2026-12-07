@@ -30,6 +30,9 @@ export interface ProductoCatalogo {
     palet: number | null;
     franquicia: number | null;
   } | null;
+  unidad_etiqueta?: string;
+  cantidad_minima?: number;
+  proveedor_solo_catalogo?: boolean;
 }
 
 export interface ValorCaracteristica {
@@ -169,6 +172,8 @@ export interface Proveedor {
   activo: boolean;
   icono?: string | null;
   color?: string | null;
+  logo_url?: string | null;
+  solo_catalogo?: boolean;
 }
 
 export interface ComercialProveedor {
@@ -209,6 +214,9 @@ export interface LineaSolicitud {
   // persistidos antes de esta versión (sin información de proveedor).
   proveedor_id?: string | null;
   proveedor_nombre?: string | null;
+  // Formato de venta B2B (0031): opcionales por compatibilidad con borradores previos.
+  unidad_etiqueta?: string;
+  cantidad_minima?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -226,6 +234,9 @@ export interface ProductoSnapshot {
   marca_id: string | null;
   proveedor_id: string | null;
   proveedor_nombre: string | null;
+  proveedor_solo_catalogo?: boolean;
+  unidad_etiqueta?: string;
+  cantidad_minima?: number;
   activo: boolean;
   destacado: boolean;
   etiqueta_energetica: string | null;
@@ -251,7 +262,12 @@ export interface SnapshotCatalogo {
   version: number;
   categorias: Categoria[];
   marcas: Marca[];
-  proveedores: { id: string; nombre: string }[];
+  proveedores: {
+    id: string;
+    nombre: string;
+    logo_url?: string | null;
+    solo_catalogo?: boolean;
+  }[];
   productos: ProductoSnapshot[];
 }
 
